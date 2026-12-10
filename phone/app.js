@@ -51,3 +51,33 @@ $("run").addEventListener("click",()=>{try{
   $("strategy").innerHTML=r.rows.map(x=>'<div class="strategy-row"><b>'+x[0]+'</b><strong>'+x[1]+'</strong><p>'+x[2]+'</p></div>').join("")+'<p class="disclaimer">Reference close '+r.last.toFixed(4)+' · ATR(14) '+r.atr.toFixed(4)+' · last row '+escapeHTML(r.lastDate)+'. Data freshness and bar completion are not independently verified.</p>';
   $("results").hidden=false;$("signals").textContent=r.consensus==="NO TRADE"?"0":"1";$("market").textContent="Scan complete";$("results").scrollIntoView({behavior:"smooth"});
 }catch(x){$("error").textContent=x.message}});
+
+const API_BASE="https://northstar-api-production-8956d7e5.up.railway.app";
+const tokenInput=$("api-token"),apiStatus=$("api-status"),apiDetails=$("api-details");
+tokenInput.value=sessionStorage.getItem("northstar_api_token")||"";
+$("connect-api").addEventListener("click",async()=>{
+ const token=tokenInput.value.trim();
+ if(!token){apiStatus.textContent="Paste the temporary access key first.";return}
+ apiStatus.textContent="Checking authenticated API and PostgreSQL…";
+ apiDetails.textContent="";
+ try{
+  const headers={Authorization:"Bearer "+token};
+  const [policyRes,ledgerRes,riskRes]=await Promise.all([
+   fetch(API_BASE+"/policy",{headers,cache:"no-store"}),
+   fetch(API_BASE+"/ledger",{headers,cache:"no-store"}),
+   fetch(API_BASE+"/risk/status",{headers,cache:"no-store"})
+  ]);
+  const [policy,ledger,risk]=await Promise.all([policyRes.json(),ledgerRes.json(),riskRes.json()]);
+  if(!policyRes.ok)throw Error(policy.detail||"API authentication failed ("+policyRes.status+").");
+  if(!ledgerRes.ok)throw Error(ledger.detail||"Ledger/database check failed ("+ledgerRes.status+").");
+  if(!riskRes.ok)throw Error(risk.detail||"Risk service check failed ("+riskRes.status+").");
+  sessionStorage.setItem("northstar_api_token",token);
+  apiStatus.textContent="CONNECTED · API authenticated · PostgreSQL ledger responded";
+  apiDetails.textContent="Permitted assets: "+(policy.permitted_assets||[]).join(", ")+". Live execution: "+(policy.order_execution||"not reported")+". Ledger buckets: "+Object.keys(ledger.balances||ledger).join(", ")+". Risk engine: "+(risk.trading_allowed?"available":"halted or awaiting capital seed")+".";
+ }catch(e){
+  sessionStorage.removeItem("northstar_api_token");
+  apiStatus.textContent="Connection check failed: "+e.message;
+  apiDetails.textContent="The local scanner still works. Check the key and backend configuration.";
+ }
+});
+if(tokenInput.value)$("connect-api").click();
