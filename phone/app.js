@@ -1,0 +1,53 @@
+"use strict";
+const $=id=>document.getElementById(id);
+const escapeHTML=value=>String(value).replace(/[&<>]/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[ch]));
+$("today").textContent=new Date().toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});
+let bars=null;
+function parseCsvRows(text){
+  const rows=[];let row=[],cell="",quoted=false;
+  for(let i=0;i<text.length;i++){
+    const ch=text[i];
+    if(quoted){if(ch==='"'&&text[i+1]==='"'){cell+='"';i++}else if(ch==='"')quoted=false;else cell+=ch}
+    else if(ch==='"')quoted=true;
+    else if(ch===","){row.push(cell);cell=""}
+    else if(ch==="\n"){row.push(cell.replace(/\r$/,""));if(row.some(x=>x.trim()!==""))rows.push(row);row=[];cell=""}
+    else cell+=ch;
+  }
+  if(quoted)throw Error("CSV contains an unterminated quoted field.");
+  if(cell.length||row.length){row.push(cell.replace(/\r$/,""));if(row.some(x=>x.trim()!==""))rows.push(row)}
+  return rows;
+}
+function csvParse(text){
+  const rows=parseCsvRows(text);
+  if(rows.length<2)throw Error("CSV must include a header and data rows.");
+  const headers=rows[0].map(x=>x.trim().toLowerCase().replace(/[^a-z]/g,""));
+  const ix=keys=>headers.findIndex(x=>keys.includes(x));
+  const col={date:ix(["date","datetime","timestamp","time"]),open:ix(["open"]),high:ix(["high"]),low:ix(["low"]),close:ix(["close","adjclose"]),volume:ix(["volume"])};
+  if(col.date<0)throw Error("CSV needs a Date or Timestamp column.");
+  if([col.open,col.high,col.low,col.close].some(x=>x<0))throw Error("CSV needs Open, High, Low and Close columns.");
+  const parsed=rows.slice(1).map((cells,i)=>{
+    const rawDate=(cells[col.date]||"").trim(),time=Date.parse(rawDate);
+    const n=k=>Number((cells[col[k]]||"").replace(/,/g,"").trim());
+    return {sourceDate:rawDate,time,open:n("open"),high:n("high"),low:n("low"),close:n("close"),volume:col.volume<0?0:n("volume"),row:i+2};
+  });
+  if(parsed.some(b=>!b.sourceDate||!Number.isFinite(b.time)))throw Error("Every row must contain a recognizable date or timestamp.");
+  parsed.sort((a,b)=>a.time-b.time);
+  for(let i=1;i<parsed.length;i++)if(parsed[i].time===parsed[i-1].time)throw Error("Duplicate bar timestamp detected: "+parsed[i].sourceDate);
+  const invalid=parsed.filter(b=>![b.open,b.high,b.low,b.close].every(x=>Number.isFinite(x)&&x>0)||b.high<Math.max(b.open,b.close,b.low)||b.low>Math.min(b.open,b.close,b.high)||!Number.isFinite(b.volume)||b.volume<0);
+  if(invalid.length)throw Error(invalid.length+" invalid OHLCV row(s) found. Correct the file rather than silently skipping bars.");
+  return parsed;
+}
+function analyze(b){const r=globalThis.NorthstarEngine.analyzeBars(b);return{last:r.reference_close,atr:r.atr,rsi:r.rsi2,lastDate:b.at(-1).sourceDate,consensus:r.consensus,rows:[["EMA20/EMA50 + SMA200",r.trend,"Trend alignment filtered by 200-bar regime."],["20-bar Donchian breakout",r.breakout,"Close compared with the prior 20 bars, excluding current bar."],["RSI(2) mean reversion",r.reversion,"RSI(2) "+r.rsi2.toFixed(1)+"; filtered by 200-bar regime."]]}}
+$("csv").addEventListener("change",async e=>{try{
+  const f=e.target.files[0];if(!f)return;
+  bars=csvParse(await f.text());
+  if(bars.length<200)throw Error("Only "+bars.length+" valid rows; 200 required.");
+  $("file-status").textContent=f.name+" · "+bars.length+" bars · latest "+bars.at(-1).sourceDate+" · session only";
+  $("run").disabled=false;$("market").textContent="Data loaded";$("error").textContent="";
+}catch(x){bars=null;$("run").disabled=true;$("file-status").textContent="Import failed";$("error").textContent=x.message}});
+$("run").addEventListener("click",()=>{try{
+  const r=analyze(bars),s=($("symbol").value||"ASSET").toUpperCase().replace(/[^A-Z0-9.-]/g,"");
+  $("result-title").textContent=s+" analysis";$("consensus").textContent=r.consensus;$("consensus").style.color=r.consensus==="LONG"?"#9af0c6":"#ffbd75";
+  $("strategy").innerHTML=r.rows.map(x=>'<div class="strategy-row"><b>'+x[0]+'</b><strong>'+x[1]+'</strong><p>'+x[2]+'</p></div>').join("")+'<p class="disclaimer">Reference close '+r.last.toFixed(4)+' · ATR(14) '+r.atr.toFixed(4)+' · last row '+escapeHTML(r.lastDate)+'. Data freshness and bar completion are not independently verified.</p>';
+  $("results").hidden=false;$("signals").textContent=r.consensus==="NO TRADE"?"0":"1";$("market").textContent="Scan complete";$("results").scrollIntoView({behavior:"smooth"});
+}catch(x){$("error").textContent=x.message}});
