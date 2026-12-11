@@ -127,6 +127,13 @@ $("refresh-dashboard").addEventListener("click",async()=>{
 });
 if(tokenInput.value)connect();
 
+setInterval(async()=>{
+ const token=sessionStorage.getItem("northstar_api_token");
+ if(!token||document.hidden)return;
+ try{await loadLatestMarketData(token)}catch(_){}
+},60000);
+
+
 
 $("cloud-scan").addEventListener("click",async()=>{
  const token=sessionStorage.getItem("northstar_api_token");
