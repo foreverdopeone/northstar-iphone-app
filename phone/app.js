@@ -69,6 +69,7 @@ async function refreshDashboard(token){
  $("dash-api").textContent=sys.api||"Online";
  $("dash-db").textContent=sys.database_connected?"Connected":"Unavailable";
  $("dash-storage").textContent=(sys.storage_provider||"unknown").toUpperCase();
+ $("dash-worker").textContent=(sys.research_scheduler||"unknown").toUpperCase();
  $("dash-broker").textContent=broker.connection_state==="connected"?"Connected":"Not connected";
  $("dash-state").textContent=sys.database_connected?"SYSTEM VERIFIED":"DATABASE ISSUE";
  $("dash-state").style.color=sys.database_connected?"#9af0c6":"#ff9298";
