@@ -55,29 +55,47 @@ $("run").addEventListener("click",()=>{try{
 const API_BASE="https://northstar-api-production-8956d7e5.up.railway.app";
 const tokenInput=$("api-token"),apiStatus=$("api-status"),apiDetails=$("api-details");
 tokenInput.value=sessionStorage.getItem("northstar_api_token")||"";
-$("connect-api").addEventListener("click",async()=>{
+const money=v=>Number.isFinite(Number(v))?"$"+Number(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}):"—";
+async function apiGet(path,token){const r=await fetch(API_BASE+path,{headers:{Authorization:"Bearer "+token},cache:"no-store"});const data=await r.json();if(!r.ok)throw Error(data.detail||path+" returned "+r.status);return data}
+async function refreshDashboard(token){
+ const [sys,policy,ledger,risk,broker]=await Promise.all([
+  apiGet("/system/status",token),apiGet("/policy",token),apiGet("/ledger",token),apiGet("/risk/status",token),apiGet("/broker/status",token)
+ ]);
+ const b=ledger.balances||{};
+ $("dash-active").textContent=money(b.active_capital);
+ $("dash-tax").textContent=money(b.tax_vault);
+ $("dash-portfolio").textContent=money(b.portfolio_cash);
+ $("dash-risk").textContent=risk.trading_allowed?"AVAILABLE":"PAUSED / NOT SEEDED";
+ $("dash-api").textContent=sys.api||"Online";
+ $("dash-db").textContent=sys.database_connected?"Connected":"Unavailable";
+ $("dash-storage").textContent=(sys.storage_provider||"unknown").toUpperCase();
+ $("dash-broker").textContent=broker.connection_state==="connected"?"Connected":"Not connected";
+ $("dash-state").textContent=sys.database_connected?"SYSTEM VERIFIED":"DATABASE ISSUE";
+ $("dash-state").style.color=sys.database_connected?"#9af0c6":"#ff9298";
+ $("dash-updated").textContent="Updated "+new Date().toLocaleTimeString()+" · "+(risk.reason||"Risk state clear")+". Live execution: locked.";
+ apiDetails.textContent="Permitted assets: "+(policy.permitted_assets||[]).join(", ")+". Single-leg long options only. No short selling or margin borrowing.";
+ return sys;
+}
+async function connect(){
  const token=tokenInput.value.trim();
  if(!token){apiStatus.textContent="Paste the temporary access key first.";return}
- apiStatus.textContent="Checking authenticated API and PostgreSQL…";
- apiDetails.textContent="";
+ apiStatus.textContent="Verifying API, database, ledger and risk controls…";apiDetails.textContent="";
  try{
-  const headers={Authorization:"Bearer "+token};
-  const [policyRes,ledgerRes,riskRes]=await Promise.all([
-   fetch(API_BASE+"/policy",{headers,cache:"no-store"}),
-   fetch(API_BASE+"/ledger",{headers,cache:"no-store"}),
-   fetch(API_BASE+"/risk/status",{headers,cache:"no-store"})
-  ]);
-  const [policy,ledger,risk]=await Promise.all([policyRes.json(),ledgerRes.json(),riskRes.json()]);
-  if(!policyRes.ok)throw Error(policy.detail||"API authentication failed ("+policyRes.status+").");
-  if(!ledgerRes.ok)throw Error(ledger.detail||"Ledger/database check failed ("+ledgerRes.status+").");
-  if(!riskRes.ok)throw Error(risk.detail||"Risk service check failed ("+riskRes.status+").");
+  const sys=await refreshDashboard(token);
   sessionStorage.setItem("northstar_api_token",token);
-  apiStatus.textContent="CONNECTED · API authenticated · PostgreSQL ledger responded";
-  apiDetails.textContent="Permitted assets: "+(policy.permitted_assets||[]).join(", ")+". Live execution: "+(policy.order_execution||"not reported")+". Ledger buckets: "+Object.keys(ledger.balances||ledger).join(", ")+". Risk engine: "+(risk.trading_allowed?"available":"halted or awaiting capital seed")+".";
+  apiStatus.textContent=sys.database_connected?"CONNECTED · API + DATABASE VERIFIED":"API CONNECTED · DATABASE CHECK FAILED";
  }catch(e){
   sessionStorage.removeItem("northstar_api_token");
   apiStatus.textContent="Connection check failed: "+e.message;
-  apiDetails.textContent="The local scanner still works. Check the key and backend configuration.";
+  apiDetails.textContent="No trading actions are available. Check the access key and backend configuration.";
  }
+}
+$("connect-api").addEventListener("click",connect);
+$("refresh-dashboard").addEventListener("click",async()=>{
+ const token=sessionStorage.getItem("northstar_api_token");
+ if(!token){$("dash-state").textContent="CONNECT FIRST";return}
+ $("dash-updated").textContent="Refreshing server data…";
+ try{await refreshDashboard(token);$("dash-updated").textContent="Dashboard refreshed "+new Date().toLocaleTimeString()+" · execution remains locked."}
+ catch(e){$("dash-updated").textContent="Refresh failed: "+e.message}
 });
-if(tokenInput.value)$("connect-api").click();
+if(tokenInput.value)connect();
