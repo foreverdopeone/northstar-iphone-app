@@ -77,6 +77,31 @@ async function refreshDashboard(token){
  apiDetails.textContent="Permitted assets: "+(policy.permitted_assets||[]).join(", ")+". Single-leg long options only. No short selling or margin borrowing.";
  return sys;
 }
+
+async function loadLatestMarketData(token){
+ const status=$("cloud-scan-status"),equityOut=$("cloud-scan-results");
+ const cryptoStatus=$("crypto-scan-status"),cryptoOut=$("crypto-scan-results");
+ try{
+  const response=await fetch(API_BASE+"/scanner/latest",{headers:{Authorization:"Bearer "+token},cache:"no-store"});
+  const data=await response.json();
+  if(!response.ok)throw Error(data.detail||"Latest scan data unavailable ("+response.status+")");
+  const equity=data.latest?.equity_30m,crypto=data.latest?.crypto_15m;
+  if(equity){
+   const rows=equity.candidates||[];
+   status.textContent="Latest saved equity scan · "+(equity.available_count||0)+"/"+(equity.universe_count||0)+" symbols · "+new Date(equity.completed_at).toLocaleString();
+   equityOut.innerHTML=rows.length?rows.slice(0,12).map(x=>'<div class="strategy-row"><b>'+escapeHTML(x.symbol)+' · '+escapeHTML(x.consensus)+'</b><strong>'+escapeHTML(x.agreement_count)+'/3</strong><p>Daily close '+money(x.reference_close)+' · '+escapeHTML((x.last_bar||"").slice(0,10))+' · Stooq daily data</p></div>').join(""):"No directional equity candidates in the latest saved scan.";
+  }else{status.textContent="No saved equity scan yet. Scheduled scan window: weekdays 9:00 a.m.–4:00 p.m. Eastern.";equityOut.textContent="The current equity feed is daily historical data, not a 30-minute Robinhood feed. The official Robinhood bridge is still pending."}
+  if(crypto){
+   const rows=crypto.candidates||[];
+   cryptoStatus.textContent="Latest saved crypto scan · "+(crypto.available_count||0)+"/"+(crypto.universe_count||0)+" pairs · "+new Date(crypto.completed_at).toLocaleString();
+   cryptoOut.innerHTML=rows.length?rows.slice(0,12).map(x=>'<div class="strategy-row"><b>'+escapeHTML(x.symbol)+' · '+escapeHTML(x.consensus)+'</b><strong>'+escapeHTML(x.agreement_count)+'/3</strong><p>15m close '+money(x.reference_close)+' · '+escapeHTML((x.last_bar||"").slice(0,16))+' UTC · Coinbase research feed</p></div>').join(""):"No directional crypto candidates in the latest saved scan.";
+  }else{cryptoStatus.textContent="No saved crypto scan yet. Scheduled every 15 minutes on weekdays, 9:00 a.m.–4:00 p.m. Eastern.";cryptoOut.textContent="Crypto uses 15-minute public Coinbase candles. Robinhood's connected tool currently exposes live crypto quotes, not historical candle bars to the Railway backend."}
+ }catch(e){
+  status.textContent="Latest scan data unavailable: "+e.message;
+  cryptoStatus.textContent="Latest scan data unavailable: "+e.message;
+ }
+}
+
 async function connect(){
  const token=tokenInput.value.trim();
  if(!token){apiStatus.textContent="Paste the temporary access key first.";return}
@@ -84,6 +109,7 @@ async function connect(){
  try{
   const sys=await refreshDashboard(token);
   sessionStorage.setItem("northstar_api_token",token);
+  await loadLatestMarketData(token);
   apiStatus.textContent=sys.database_connected?"CONNECTED · API + DATABASE VERIFIED":"API CONNECTED · DATABASE CHECK FAILED";
  }catch(e){
   sessionStorage.removeItem("northstar_api_token");
@@ -96,7 +122,7 @@ $("refresh-dashboard").addEventListener("click",async()=>{
  const token=sessionStorage.getItem("northstar_api_token");
  if(!token){$("dash-state").textContent="CONNECT FIRST";return}
  $("dash-updated").textContent="Refreshing server data…";
- try{await refreshDashboard(token);$("dash-updated").textContent="Dashboard refreshed "+new Date().toLocaleTimeString()+" · execution remains locked."}
+ try{await refreshDashboard(token);await loadLatestMarketData(token);$("dash-updated").textContent="Dashboard refreshed "+new Date().toLocaleTimeString()+" · execution remains locked."}
  catch(e){$("dash-updated").textContent="Refresh failed: "+e.message}
 });
 if(tokenInput.value)connect();
