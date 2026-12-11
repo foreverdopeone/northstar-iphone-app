@@ -117,3 +117,40 @@ $("cloud-scan").addEventListener("click",async()=>{
  }catch(e){status.textContent="Scan failed: "+e.message}
  finally{button.disabled=false}
 });
+
+
+async function northstarAuthorizedGet(path){
+ const token=sessionStorage.getItem("northstar_api_token");
+ if(!token)throw new Error("Connect the backend first.");
+ const response=await fetch(API_BASE+path,{headers:{Authorization:"Bearer "+token},cache:"no-store"});
+ const data=await response.json();
+ if(!response.ok)throw new Error(data.detail||"Request failed ("+response.status+")");
+ return data;
+}
+
+$("crypto-scan").addEventListener("click",async()=>{
+ const status=$("crypto-scan-status"),out=$("crypto-scan-results"),button=$("crypto-scan");
+ button.disabled=true;status.textContent="Scanning eight spot pairs using hourly candles…";out.textContent="";
+ try{
+  const token=sessionStorage.getItem("northstar_api_token");
+  if(!token)throw Error("Connect the backend first.");
+  const response=await fetch(API_BASE+"/scanner/crypto/run",{method:"POST",headers:{Authorization:"Bearer "+token},cache:"no-store"});
+  const data=await response.json();
+  if(!response.ok)throw Error(data.detail||"Crypto scan failed ("+response.status+")");
+  status.textContent="Completed "+data.available_count+" of "+data.universe_count+" pairs · "+data.candidate_count+" research candidates · "+new Date(data.completed_at).toLocaleTimeString();
+  const rows=data.candidates||[];
+  out.innerHTML=rows.length?rows.map(x=>'<div class="strategy-row"><b>'+escapeHTML(x.symbol)+' · '+escapeHTML(x.consensus)+'</b><strong>'+escapeHTML(x.agreement_count)+'/3</strong><p>Hourly close '+money(x.reference_close)+' · '+escapeHTML(x.last_bar.slice(0,16))+' UTC · research only</p></div>').join(""):"No directional crypto candidates passed. No trade is the valid outcome.";
+  out.innerHTML+='<p class="disclaimer">Coinbase public hourly candles, not Robinhood execution quotes. No orders are placed.</p>';
+ }catch(e){status.textContent="Crypto scan unavailable: "+e.message}
+ finally{button.disabled=false}
+});
+
+$("scan-history-refresh").addEventListener("click",async()=>{
+ const out=$("scan-history");
+ out.textContent="Loading…";
+ try{
+  const data=await northstarAuthorizedGet("/scanner/history?limit=20");
+  const runs=data.runs||[];
+  out.innerHTML=runs.length?runs.map(x=>'<div class="strategy-row"><b>'+escapeHTML(x.kind)+'</b><strong>'+escapeHTML(x.candidate_count)+'</strong><p>'+escapeHTML(x.completed_at)+'</p></div>').join(""):"No saved scan runs yet.";
+ }catch(e){out.textContent="History unavailable: "+e.message}
+});
