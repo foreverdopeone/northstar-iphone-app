@@ -154,3 +154,21 @@ $("scan-history-refresh").addEventListener("click",async()=>{
   out.innerHTML=runs.length?runs.map(x=>'<div class="strategy-row"><b>'+escapeHTML(x.kind)+'</b><strong>'+escapeHTML(x.candidate_count)+'</strong><p>'+escapeHTML(x.completed_at)+'</p></div>').join(""):"No saved scan runs yet.";
  }catch(e){out.textContent="History unavailable: "+e.message}
 });
+
+
+$("research-refresh").addEventListener("click",async()=>{
+ const button=$("research-refresh"),status=$("research-status"),out=$("research-results");
+ button.disabled=true;status.textContent="Collecting public headlines and macro observations…";out.textContent="";
+ try{
+  const token=sessionStorage.getItem("northstar_api_token");
+  if(!token)throw Error("Connect the backend first.");
+  const response=await fetch(API_BASE+"/research/collect",{method:"POST",headers:{Authorization:"Bearer "+token},cache:"no-store"});
+  const data=await response.json();
+  if(!response.ok)throw Error(data.detail||"Research collection failed ("+response.status+")");
+  status.textContent=data.headline_count+" headlines · "+data.macro_series_count+"/4 macro series · saved to database · "+new Date(data.completed_at).toLocaleTimeString();
+  const headlines=(data.feeds||[]).flatMap(f=>(f.items||[]).map(item=>({source:f.url,title:item.title,published:item.published,link:item.link}))).slice(0,15);
+  out.innerHTML=headlines.map(x=>'<div class="strategy-row"><b>'+escapeHTML(x.title)+'</b><p>'+escapeHTML(x.source)+' · '+escapeHTML(x.published||"Date unavailable")+'</p></div>').join("")||"No feed headlines returned. Check source availability.";
+  out.innerHTML+='<p class="disclaimer">Headlines are unverified external information. Macro observations are public FRED data. Run ID: '+escapeHTML(data.run_id)+'</p>';
+ }catch(e){status.textContent="Research collection unavailable: "+e.message}
+ finally{button.disabled=false}
+});
