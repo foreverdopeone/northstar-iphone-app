@@ -99,3 +99,21 @@ $("refresh-dashboard").addEventListener("click",async()=>{
  catch(e){$("dash-updated").textContent="Refresh failed: "+e.message}
 });
 if(tokenInput.value)connect();
+
+
+$("cloud-scan").addEventListener("click",async()=>{
+ const token=sessionStorage.getItem("northstar_api_token");
+ const status=$("cloud-scan-status"),out=$("cloud-scan-results"),button=$("cloud-scan");
+ if(!token){status.textContent="Connect the backend first; the scanner requires your temporary access key.";return}
+ button.disabled=true;status.textContent="Scanning up to 30 symbols using free daily history…";out.textContent="";
+ try{
+  const response=await fetch(API_BASE+"/scanner/run",{method:"POST",headers:{Authorization:"Bearer "+token},cache:"no-store"});
+  const data=await response.json();
+  if(!response.ok)throw Error(data.detail||"Scanner returned "+response.status);
+  const candidates=data.candidates||[];
+  status.textContent="Completed "+data.available_count+" of "+data.universe_count+" symbols · "+data.candidate_count+" directional research candidates · "+new Date(data.completed_at).toLocaleTimeString();
+  out.innerHTML=candidates.length?candidates.slice(0,12).map(x=>'<div class="strategy-row"><b>'+escapeHTML(x.symbol)+' · '+escapeHTML(x.consensus)+'</b><strong>'+escapeHTML(x.agreement_count)+'/3</strong><p>Daily close '+money(x.reference_close)+' · '+escapeHTML(x.last_bar.slice(0,10))+' · research only</p></div>').join(""):"No directional candidates passed the initial signal screen. No trade is the valid outcome.";
+  out.innerHTML+='<p class="disclaimer">Free daily bars only; not real-time. Signals are not backtest-qualified and cannot trigger orders. '+escapeHTML((data.limitations||[]).join(" "))+'</p>';
+ }catch(e){status.textContent="Scan failed: "+e.message}
+ finally{button.disabled=false}
+});
