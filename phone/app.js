@@ -85,12 +85,12 @@ async function loadLatestMarketData(token){
   const response=await fetch(API_BASE+"/scanner/latest",{headers:{Authorization:"Bearer "+token},cache:"no-store"});
   const data=await response.json();
   if(!response.ok)throw Error(data.detail||"Latest scan data unavailable ("+response.status+")");
-  const equity=data.latest?.equity_30m,crypto=data.latest?.crypto_15m;
+  const equity=data.latest?.equity_daily_fallback,crypto=data.latest?.crypto_15m;
   if(equity){
    const rows=equity.candidates||[];
-   status.textContent="Latest saved equity scan · "+(equity.available_count||0)+"/"+(equity.universe_count||0)+" symbols · "+new Date(equity.completed_at).toLocaleString();
+   status.textContent="Latest saved daily fallback · "+(equity.available_count||0)+"/"+(equity.universe_count||0)+" symbols · "+new Date(equity.completed_at).toLocaleString();
    equityOut.innerHTML=rows.length?rows.slice(0,12).map(x=>'<div class="strategy-row"><b>'+escapeHTML(x.symbol)+' · '+escapeHTML(x.consensus)+'</b><strong>'+escapeHTML(x.agreement_count)+'/3</strong><p>Daily close '+money(x.reference_close)+' · '+escapeHTML((x.last_bar||"").slice(0,10))+' · Stooq daily data</p></div>').join(""):"No directional equity candidates in the latest saved scan.";
-  }else{status.textContent="No saved equity scan yet. Scheduled scan window: weekdays 9:00 a.m.–4:00 p.m. Eastern.";equityOut.textContent="The current equity feed is daily historical data, not a 30-minute Robinhood feed. The official Robinhood bridge is still pending."}
+  }else{status.textContent="No saved equity scan yet. Daily fallback only. Robinhood 30-minute intraday bridge pending.";equityOut.textContent="Stooq daily historical fallback only. The requested 30-minute Robinhood intraday feed is not connected yet; no intraday equity data is being presented."}
   if(crypto){
    const rows=crypto.candidates||[];
    cryptoStatus.textContent="Latest saved crypto scan · "+(crypto.available_count||0)+"/"+(crypto.universe_count||0)+" pairs · "+new Date(crypto.completed_at).toLocaleString();
