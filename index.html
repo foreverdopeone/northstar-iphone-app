@@ -1,13 +1,1 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="refresh" content="0;url=/phone/">
-  <title>Northstar</title>
-  <script>location.replace("/phone/");</script>
-</head>
-<body>
-  <p>Opening Northstar… <a href="/phone/">Tap here if you are not redirected.</a></p>
-</body>
-</html>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Interface retired</title><p>The Northstar interface has been retired.</p><script>if("serviceWorker" in navigator){navigator.serviceWorker.getRegistrations().then(rs=>Promise.all(rs.filter(r=>new URL(r.scope).pathname.endsWith("/phone/")).map(r=>r.unregister())))}if("caches" in window){caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith("northstar-shell-")).map(k=>caches.delete(k))))}</script></html>
